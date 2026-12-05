@@ -3,7 +3,8 @@
 The Linux `powr-mobile` executable serves one selected local Core workspace.
 On a machine you administer, build the [guarded Linux Core](../core/README.md)
 from the pinned v0.1.23 source. Start it with a private runtime directory
-and connect the desktop workspace to that Core. The relay requires its
+and connect the desktop workspace to that Core. The adapter uses Python 3.11+
+and Linux process descriptors. The relay requires the Core's
 `doc_flock_v1` feature. Install the matching Powr Pack checkout on this host
 and the Powr desktop mod on the controlling computer. Provision the exact Core
 socket and an installed Cloudflare Quick Tunnel client.
@@ -30,7 +31,9 @@ New shares receive a new tunnel URL and require pairing again.
 
 Use **Start a shareable session here** in the desktop panel, or start
 `herdr-switchr shareable codex`, `herdr-switchr shareable claude`, or
-`herdr-switchr shareable agy` inside the selected workspace. Existing sessions
+`herdr-switchr shareable agy` inside the selected workspace. To choose a
+registered account, append its Switchr alias, for example
+`herdr-switchr shareable codex secondary`. Existing sessions
 created with these launchers appear on the phone. Ordinary terminal sessions
 continue to use the desktop. The phone shows output from the current share
 binding, starting when the adapter first appears in the phone inventory.
@@ -41,11 +44,19 @@ Structural edits advance its version. The adapter clears its mobile output,
 retires pending mobile approvals and assigns a new generation on rebinding.
 Reopen the row on the phone after an account change, process restart or layout
 edit. Existing requests and drafts cannot operate on the new generation.
-Codex and Claude support messaging, current-turn interrupt and recognized
-one-time permission requests. Antigravity supports messages with its typed
-streaming interface. Its interactive permission prompts and interruptions
-require the desktop. Treat a trusted phone as having the effective permissions
-of the agent it can instruct.
+Codex and Claude support messaging, current-turn interruption and recognized
+one-time permission requests. On the desktop, Switchr can move an idle
+shareable instance to another confirmed account. It verifies the selected
+conversation in the accounts' shared store before resuming. The phone must
+reopen the replacement. Antigravity accounts maintain separate conversations.
+
+With an ACP-capable Antigravity CLI the phone can send a message and cancel
+the current turn. A recognized permission request is shown on the desktop,
+where the operator can enter the displayed one-time allow or deny command.
+The phone shows a desktop handoff. A CLI that supports only structured
+streaming accepts messages; a version with neither interface runs on the
+desktop. Treat a trusted phone as having the effective permissions of the
+agent it can instruct.
 
 Use **Revoke** to disconnect one phone, or **Stop sharing** to close the tunnel
 and all phone connections. Both wait for admitted provider submissions before
