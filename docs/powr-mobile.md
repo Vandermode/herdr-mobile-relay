@@ -3,8 +3,9 @@
 The Linux `powr-mobile` executable serves one selected local Core workspace.
 On a machine you administer, build the [guarded Linux Core](../core/README.md)
 from the pinned v0.1.23 source. Start it with a private runtime directory
-and connect the desktop workspace to that Core. The adapter uses Python 3.11+
-and Linux process descriptors. The relay requires the Core's
+and connect the desktop workspace to that Core. The adapter uses Python 3.10+
+with native Linux process descriptors (`os.pidfd_open`). For Python 3.10,
+Switchr also needs a TOML reader (`tomli` or pip's bundled copy). The relay requires the Core's
 `doc_flock_v1` feature. Install the matching Powr Pack checkout on this host
 and the Powr desktop mod on the controlling computer. Provision the exact Core
 socket and an installed Cloudflare Quick Tunnel client.
