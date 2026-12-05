@@ -192,7 +192,7 @@ func (s *Service) HandleLocked(ctx context.Context, connection, device string, r
 			return fail(req, "target_changed")
 		}
 		sort.Slice(items, func(i, j int) bool { return items[i].Terminal < items[j].Terminal })
-		return frame{"type": "powr_list", "workspace": s.Workspace, "sessions": items}
+		return frame{"type": "powr_list", "workspace": s.Workspace, "workspaceName": s.WorkspaceName, "sessions": items}
 	}
 	if _, ok := members.Terminals[req.Terminal]; !ok || req.Generation == "" {
 		delete(s.views, connection)

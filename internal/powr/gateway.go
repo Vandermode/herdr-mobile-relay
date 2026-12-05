@@ -82,7 +82,9 @@ func (g *Gateway) SetPublicURL(origin string) error {
 
 func (g *Gateway) Public(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if g.closed.Load() || r.URL.Path != "/ws" || r.Method != http.MethodGet || r.URL.RawQuery != "" || r.Header.Get("Origin") != "https://vandermode.github.io" {
+	origin := r.Header.Get("Origin")
+	if g.closed.Load() || r.URL.Path != "/ws" || r.Method != http.MethodGet || r.URL.RawQuery != "" ||
+		(origin != "https://vandermode.github.io" && origin != "herdr://remote-control") {
 		http.NotFound(w, r)
 		return
 	}
@@ -113,7 +115,7 @@ func (g *Gateway) Local(stop func()) http.Handler {
 			http.Error(w, "tunnel unavailable", 409)
 			return
 		}
-		i, err := g.store.CreateInvitation("Android", deviceauth.RoleController, "en")
+		i, err := g.store.CreateInvitation("Paired device", deviceauth.RoleController, "en")
 		if err != nil {
 			http.Error(w, "could not create invitation", 500)
 			return

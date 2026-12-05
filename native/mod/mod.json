@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Remote Control",
+  "overlay": { "kind": "dialog", "width": 870, "height": 620 },
+  "palette": [
+    { "title": "Open Remote Workspace", "command": "mod.open", "args": { "name": "remote-control" }, "words": "Herdr relay Remote Control connect" }
+  ]
+}

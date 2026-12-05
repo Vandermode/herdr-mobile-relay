@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "lang": "zh-CN",
-  "name": "Powr 手机工作台",
-  "short_name": "Powr",
+  "lang": "en",
+  "name": "Herdr Remote Control",
+  "short_name": "Remote Control",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

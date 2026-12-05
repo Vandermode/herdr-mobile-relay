@@ -12,8 +12,8 @@ function text(id: string, value: string) {
 }
 
 const appNames = new Map([['codex', 'Codex'], ['claude', 'Claude Code'], ['agy', 'Antigravity']]);
-const statuses = new Map([['idle', '空闲'], ['working', '运行中'], ['running', '运行中'],
-  ['blocked', '等待桌面处理'], ['approval', '等待审批'], ['starting', '正在启动'], ['unknown', '状态未知']]);
+const statuses = new Map([['idle', 'Idle'], ['working', 'Working'], ['running', 'Working'],
+  ['blocked', 'Needs host'], ['approval', 'Needs approval'], ['starting', 'Starting'], ['unknown', 'Unknown']]);
 function about(row: Session) {
   return [appNames.get(row.app) ?? row.app, row.account, row.terminal].filter(Boolean).join(' · ');
 }
@@ -23,7 +23,7 @@ export function start(hash: string) {
   let socket: ReturnType<typeof dial> | null = null;
   let pairingAllowed = false;
   let revoked = false;
-  let status = '未配对';
+  let status = 'Not paired';
   let issue = '';
   let attempts = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -67,7 +67,7 @@ export function start(hash: string) {
       decisions.replaceChildren();
       text('summary', approval?.summary ?? '');
       if (approval) {
-        for (const [value, label] of [['allow-once', '允许一次'], ['deny', '拒绝']]) {
+        for (const [value, label] of [['allow-once', 'Allow once'], ['deny', 'Deny']]) {
           const action = document.createElement('button');
           action.textContent = label;
           if (value === 'allow-once') action.className = 'primary';
@@ -97,20 +97,20 @@ export function start(hash: string) {
     element('inventory').hidden = !model.online || !!row;
     element('detail').hidden = !model.online || !row;
     const invitation = pair?.auth.kind === 'invitation';
-    text('pair-heading', issue ? '连接提示' : invitation ? '配对此电脑' : pair ? '电脑连接' : '扫描配对二维码');
-    text('pair-help', issue || (invitation ? '请确认此二维码来自你的电脑，再继续配对。' :
-      pair ? '正在通过加密连接访问已配对的电脑。' : '在电脑的 Powr 面板中打开手机配对，再用 Android 相机扫描二维码。'));
+    text('pair-heading', issue ? 'Connection status' : invitation ? 'Pair this device' : pair ? 'Workspace connection' : 'Pair a device');
+    text('pair-help', issue || (invitation ? 'Confirm that you received this invitation from the workspace owner.' :
+      pair ? 'Connecting to the paired workspace.' : 'Open a pairing link from the host, or scan its QR code.'));
     button('connect').hidden = !pair || !!socket || revoked;
-    text('connect', invitation ? '配对此电脑' : '重新连接');
-    text('workspace', model.workspace ? '工作区 ' + model.workspace : '');
-    text('count', loaded ? model.sessions.length + ' 个会话' : '');
+    text('connect', invitation ? 'Pair this device' : 'Reconnect');
+    text('workspace', model.workspaceName || (model.workspace ? 'Workspace ' + model.workspace : ''));
+    text('count', loaded ? model.sessions.length + (model.sessions.length === 1 ? ' session' : ' sessions') : '');
     element('empty').hidden = model.sessions.length !== 0;
-    text('empty', loaded ? '暂无可用会话。请在电脑的此工作区中打开支持的代理。' : '正在读取会话…');
+    text('empty', loaded ? 'Start a shareable session in this workspace on the host.' : 'Loading sessions…');
     drawRows();
-    text('session-name', row?.name || row?.terminal || '会话');
+    text('session-name', row?.name || row?.terminal || 'Session');
     text('identity', row ? about(row) : '');
     const pre = element('output');
-    const next = model.screen ? model.screen.text || '暂无输出。' : row ? '正在读取输出…' : '';
+    const next = model.screen ? model.screen.text || 'Waiting for output.' : row ? 'Loading output…' : '';
     if (pre.textContent !== next) {
       const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24;
       pre.textContent = next;
@@ -122,7 +122,7 @@ export function start(hash: string) {
     button('back').disabled = model.busy;
     button('interrupt').hidden = !model.screen?.canInterrupt;
     button('interrupt').disabled = model.busy;
-    text('notice', [model.screen?.desktopRequired ? '请在桌面处理此请求。' : '', model.notice].filter(Boolean).join(' '));
+    text('notice', [model.screen?.desktopRequired ? 'Handle this request on the host.' : '', model.notice].filter(Boolean).join(' '));
   }
 
   function stop() {
@@ -136,9 +136,9 @@ export function start(hash: string) {
   function lost(rejected = false) {
     stop();
     revoked = rejected;
-    status = '已断开';
-    issue = rejected ? '配对凭据已失效，请在电脑上生成新的二维码。' :
-      '暂时无法连接。请确认电脑已开机，隧道仍在运行。';
+    status = 'Disconnected';
+    issue = rejected ? 'This device needs a new pairing invitation from the host.' :
+      'The workspace is unavailable. Check that the host is online and sharing.';
     if (!document.hidden && !rejected && pair?.auth.kind === 'credential') {
       timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** Math.min(attempts++, 4)));
     }
@@ -149,14 +149,14 @@ export function start(hash: string) {
     clearTimeout(timer);
     if (!pair || socket || document.hidden || revoked || !pairingAllowed) return;
     const link = pair;
-    status = '连接中';
+    status = 'Connecting';
     issue = '';
     try {
       socket = dial(link, {
         authenticated(result) { pair = authenticate(localStorage, link, result); },
         ready() {
           attempts = 0;
-          status = '已加密连接';
+          status = 'Connected · encrypted';
           model.connect();
           render();
         },
@@ -179,14 +179,14 @@ export function start(hash: string) {
     issue = '';
     revoked = false;
     pairingAllowed = !fragment;
-    status = '未配对';
+    status = 'Not paired';
     try {
       pair = fragment ? parseInvitation(fragment) : readCredential(localStorage);
     } catch {
-      issue = fragment ? '二维码无效。请扫描此电脑生成的完整配对二维码。' :
-        '无法读取此浏览器的配对信息。请允许站点保存数据，并重新扫描二维码。';
+      issue = fragment ? 'Invalid invitation. Open the complete pairing link from the host.' :
+        'Allow this site to store data, then pair again.';
     }
-    status = pair?.auth.kind === 'invitation' ? '等待配对' : pair ? '已断开' : '未配对';
+    status = pair?.auth.kind === 'invitation' ? 'Ready to pair' : pair ? 'Disconnected' : 'Not paired';
     render();
     connect();
   }
@@ -202,7 +202,7 @@ export function start(hash: string) {
   element<HTMLFormElement>('composer').onsubmit = event => {
     event.preventDefault();
     if (!isPrompt(draft.value)) {
-      draft.setCustomValidity('请输入 8 KB 以内的纯文本。可使用换行，开头不能是 / 或 !。');
+      draft.setCustomValidity('Enter up to 8 KB of plain text. Messages cannot start with / or !.');
       draft.reportValidity();
       return;
     }
@@ -218,7 +218,7 @@ export function start(hash: string) {
   });
   function suspend() {
     stop();
-    status = pair ? '已断开' : '未配对';
+    status = pair ? 'Disconnected' : 'Not paired';
     render();
   }
   document.addEventListener('visibilitychange', () => document.hidden ? suspend() : connect());

@@ -29,7 +29,10 @@ export function parseInvitation(hash: string): Pairing {
 }
 
 export function readCredential(storage: Storage): Pairing | null {
-  const raw = storage.getItem(storageKey);
+  return decodeCredential(storage.getItem(storageKey));
+}
+
+export function decodeCredential(raw: string | null): Pairing | null {
   if (!raw) return null;
   const item = JSON.parse(raw);
   if (!trustedEndpoint(item?.url) || !isAuthenticationIdentifier(item.deviceId) ||
@@ -41,7 +44,7 @@ export function readCredential(storage: Storage): Pairing | null {
   };
 }
 
-export function authenticate(storage: Storage, link: Pairing, result: DeviceEnrollmentResult): Pairing {
+export function completeEnrollment(link: Pairing, result: DeviceEnrollmentResult) {
   if (link.auth.kind === 'credential' && (link.deviceId !== result.deviceId ||
       link.auth.id !== result.credentialId || link.auth.version !== result.credentialVersion)) {
     throw Error('device changed');
@@ -49,8 +52,13 @@ export function authenticate(storage: Storage, link: Pairing, result: DeviceEnro
   const secret = link.auth.kind === 'invitation' ? result.credentialSecret : link.auth.secret;
   if (!isAuthenticationSecret(secret)) throw Error('credential missing');
   const { credentialId: id, credentialVersion: version, deviceId } = result;
-  if (link.auth.kind === 'invitation') {
-    storage.setItem(storageKey, JSON.stringify({ url: link.url, deviceId, id, version, secret }));
-  }
-  return { url: link.url, deviceId, auth: { kind: 'credential', id, version, secret } };
+  const encoded = JSON.stringify({ url: link.url, deviceId, id, version, secret });
+  const pair: Pairing = { url: link.url, deviceId, auth: { kind: 'credential', id, version, secret } };
+  return { pair, encoded };
+}
+
+export function authenticate(storage: Storage, link: Pairing, result: DeviceEnrollmentResult): Pairing {
+  const { pair, encoded } = completeEnrollment(link, result);
+  if (link.auth.kind === 'invitation') storage.setItem(storageKey, encoded);
+  return pair;
 }

@@ -186,11 +186,16 @@ func TestPublicEndpointIsolation(t *testing.T) {
 	for range cap(g.slots) {
 		g.slots <- struct{}{}
 	}
-	req.Header.Set("Origin", "https://vandermode.github.io")
-	w = httptest.NewRecorder()
-	g.Public(w, req)
-	if w.Code != 503 {
-		t.Fatal("full endpoint admitted another connection")
+	for origin, expected := range map[string]int{
+		"https://vandermode.github.io": 503, "herdr://remote-control": 503,
+		"": 404, "https://remote-control": 404, "herdr://remote-control.evil": 404,
+	} {
+		req.Header.Set("Origin", origin)
+		w = httptest.NewRecorder()
+		g.Public(w, req)
+		if w.Code != expected {
+			t.Errorf("origin %q: got %d, want %d", origin, w.Code, expected)
+		}
 	}
 }
 

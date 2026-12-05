@@ -18,13 +18,13 @@ type Message = Record<string, any>;
 type Read = { kind: 'list' | 'screen'; revision: number; since: number };
 
 const messages = new Map([
-  ['target_changed', '会话已更换，请重新选择。'],
-  ['desktop_required', '请在电脑上完成此操作。'],
-  ['already_handled', '这项请求已处理，请查看最新输出。'],
-  ['unavailable', '会话暂时不可用，请稍后重新打开。'],
-  ['unconfirmed', '电脑未确认操作结果，请先核对最新输出。'],
-  ['invalid_request', '电脑未接受此请求。'],
-  ['revoked', '设备授权已撤销，请在电脑上重新配对。'],
+  ['target_changed', 'The session changed. Open it again.'],
+  ['desktop_required', 'Complete this action on the host.'],
+  ['already_handled', 'This request was already handled. Check the latest output.'],
+  ['unavailable', 'This session is unavailable. Open it again later.'],
+  ['unconfirmed', 'The host did not confirm the action. Check the latest output.'],
+  ['invalid_request', 'The host declined the request.'],
+  ['revoked', 'Device access was revoked. Pair again on the host.'],
 ]);
 
 function sameTarget(a: Target | null, b: Target | null) {
@@ -41,6 +41,7 @@ function isSession(value: Session) {
 export class SessionView {
   online = false;
   workspace = '';
+  workspaceName = '';
   sessions: Session[] = [];
   target: Target | null = null;
   screen: Screen | null = null;
@@ -63,9 +64,10 @@ export class SessionView {
   }
 
   disconnect() {
-    if (this.pending) this.notice = '连接已断开，操作结果未知。请核对会话后再操作。';
+    if (this.pending) this.notice = 'Disconnected. The outcome is unknown. Check the session before retrying.';
     this.online = false;
     this.workspace = '';
+    this.workspaceName = '';
     this.sessions = [];
     this.read = null;
     this.pending = null;
@@ -111,7 +113,7 @@ export class SessionView {
       this.pending = null;
       this.screen = null;
       this.revision++;
-      this.notice = message.ok === true ? '操作已送达。' : messages.get(message.error) ?? '操作未完成。';
+      this.notice = message.ok === true ? 'Delivered.' : messages.get(message.error) ?? 'Action did not complete.';
       if (message.error === 'reconnect_required') return this.failed();
       if (message.error === 'target_changed' || message.error === 'unavailable') this.clearSelection();
       this.poll();
@@ -123,7 +125,7 @@ export class SessionView {
       this.read = null;
       if (read.revision !== this.revision && this.target) return this.request('screen');
       this.clearSelection();
-      this.notice = messages.get(message.error) ?? '读取失败，请稍后重试。';
+      this.notice = messages.get(message.error) ?? 'Could not read the session. Try again.';
       if (read.kind === 'list') this.sessions = [];
       return;
     }
@@ -133,6 +135,7 @@ export class SessionView {
       this.read = null;
       const moved = this.workspace !== '' && this.workspace !== message.workspace;
       this.workspace = message.workspace;
+      this.workspaceName = typeof message.workspaceName === 'string' ? message.workspaceName : '';
       this.sessions = message.sessions;
       if (this.target && (moved || !this.sessions.some(row => sameTarget(this.target, row)))) {
         this.clearSelection();
@@ -164,7 +167,7 @@ export class SessionView {
     const screen = this.screen;
     if (!this.online || this.pending || !screen || !sameTarget(this.target, screen)) return false;
     if (this.now() - this.refreshed > 6000) {
-      this.notice = '正在刷新输出，请核对后再操作。';
+      this.notice = 'Refreshing output. Review it before trying again.';
       this.poll();
       return false;
     }
@@ -186,7 +189,7 @@ export class SessionView {
     }
     const requestId = crypto.randomUUID();
     this.pending = { id: requestId, since: this.now() };
-    this.notice = '正在等待电脑确认…';
+    this.notice = 'Waiting for the host…';
     if (!this.send({ type: command, ...this.target, ...args, requestId })) {
       this.failed();
       return false;

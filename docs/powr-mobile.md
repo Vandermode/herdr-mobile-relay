@@ -1,4 +1,27 @@
-# Powr Pack mobile sessions
+# Herdr Remote Control
+
+## Connect from Windows or macOS
+
+1. Download the native controller archive for your OS and processor from the
+   [fork releases](https://github.com/Vandermode/herdr-mobile-relay/releases).
+   Compare its SHA-256 with the checksum published in that release.
+2. Extract the entire `remote-control` folder under `~/.config/herdr-app/mods/`
+   (Windows uses `%USERPROFILE%\.config\herdr-app\mods\`). Use the mods directory
+   of your actual Herdr app home if you have overridden it.
+3. On a Herdr desktop that can reach the host, open **Powr Pack → Remote Control**,
+   select the sharing host, and choose **Pair device → Copy pairing link**.
+   Transfer that one-time invitation privately to the receiving computer.
+4. On that computer, open **Open Remote Workspace** in the Herdr command palette,
+   copy the invitation, and choose **Pair from Clipboard**. Select a session to
+   see its output. On later launches use **Connect**. The native controller can
+   reach the share over the internet even if SSH to the host is unavailable.
+
+The controller remembers one share per OS user in Windows Credential Manager
+or macOS Keychain. Enroll Windows, Mac and browser clients separately so they
+can be revoked individually. Closing the Herdr pane leaves the host sessions running.
+Pairing with a new host replaces the saved pairing on this computer.
+
+## Set up a sharing host
 
 The Linux `powr-mobile` executable serves one selected local Core workspace.
 On a machine you administer, build the [guarded Linux Core](../core/README.md)
@@ -21,8 +44,8 @@ powr-mobile spaces
 test Core can use its own home, socket, runtime and document. The helper never
 imports the desktop's SSH inventory. Each host needs its own provisioning.
 
-In **Powr Pack → 手机中继**, choose the machine and select a workspace to start sharing. Select **Pair Android**
-and scan the local QR. The Android browser opens the reviewed Pages client on
+In **Powr Pack → Remote Control**, choose the machine and select a workspace to start sharing.
+For a browser, choose **Pair device** and scan the QR. The browser opens the Pages client on
 `vandermode.github.io/herdr-mobile-relay/`. The account controlling that entire
 web origin and every other site served from the same browser origin are trusted.
 The page runs only in a top-level window. Only the encrypted WebSocket endpoint is served through

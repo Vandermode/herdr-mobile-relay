@@ -6,14 +6,15 @@ import type { DeviceEnrollmentResult } from '../src/lib/device-auth';
 import type { Pairing } from './pairing';
 
 interface Handlers {
-  authenticated(result: DeviceEnrollmentResult): void;
+  authenticated(result: DeviceEnrollmentResult): void | Promise<void>;
   ready(): void;
   message(value: Record<string, unknown>): void;
   lost(revoked: boolean): void;
 }
 
-export function dial(link: Pairing, handlers: Handlers) {
-  const socket = new WebSocket(link.url, E2EE_SUBPROTOCOL);
+export function dial(link: Pairing, handlers: Handlers,
+  openSocket = (url: string, protocol: string) => new WebSocket(url, protocol)) {
+  const socket = openSocket(link.url, E2EE_SUBPROTOCOL);
   let hello: E2EEClientHandshake | undefined;
   let challenge: E2EEClientHandshakeChallenge | undefined;
   let session: E2EESession | undefined;
@@ -63,7 +64,8 @@ export function dial(link: Pairing, handlers: Handlers) {
       } else if (challenge) {
         const result = await challenge.complete(data);
         if (!active()) return;
-        handlers.authenticated(result.enrollment);
+        await handlers.authenticated(result.enrollment);
+        if (!active()) return;
         challenge = undefined;
         session = result.session;
         clearTimeout(timeout);

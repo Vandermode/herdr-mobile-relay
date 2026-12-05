@@ -1,0 +1,37 @@
+name: Native Remote Control
+on:
+  push:
+    branches: [feature/powr-mobile, test/native-remote]
+    paths: ['native/**', 'frontend/powr/**', 'frontend/src/lib/**', '.github/workflows/native-remote.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  companion:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, target: windows-x64, ext: '.exe' }
+          - { runner: macos-15, target: macos-arm64, ext: '' }
+          - { runner: macos-15-intel, target: macos-x64, ext: '' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          bun: 'true'
+      - run: bun test native/controller.test.ts
+      - run: python3 native/package.py ${{ matrix.target }} dist/native
+        shell: bash
+      - run: |
+          unzip -q dist/native/*.zip -d "$RUNNER_TEMP/verified"
+          python3 native/check.py "$RUNNER_TEMP/verified/remote-control/bin/herdr-remote-control${{ matrix.ext }}"
+        shell: bash
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: herdr-remote-control-${{ matrix.target }}
+          path: dist/native/*.zip

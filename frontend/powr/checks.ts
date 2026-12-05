@@ -41,7 +41,7 @@ test('persists only the enrolled device credential and endpoint', () => {
     setItem: (key: string, value: string) => records.set(key, value) } as unknown as Storage;
   const invitation = parseInvitation(fragment(fixture));
   const enrollment = { deviceId: 'fixture-device', credentialId: 'fixture-credential', credentialVersion: 1,
-    credentialSecret: Buffer.alloc(32, 2).toString('base64url'), role: 'controller' as const, locale: 'zh-CN' };
+    credentialSecret: Buffer.alloc(32, 2).toString('base64url'), role: 'controller' as const, locale: 'en' };
   assert.equal(readCredential(storage), null);
   const link = authenticate(storage, invitation, enrollment);
   assert.deepEqual(readCredential(storage), link);
@@ -107,7 +107,7 @@ test('late screens and old request IDs cannot change the selected view', () => {
   model.receive(list);
   assert.equal(model.target, null);
   assert.equal(sent.filter(m => m.type === 'powr_send').length, 1);
-  assert.match(model.notice, /未知/);
+  assert.match(model.notice, /unknown/);
 });
 
 test('only fresh, displayed capabilities and matching approval IDs can act', () => {

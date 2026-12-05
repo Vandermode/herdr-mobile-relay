@@ -20,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/0cv/herdr-mobile-relay/internal/hc"
 	"github.com/0cv/herdr-mobile-relay/internal/powr"
@@ -96,7 +98,7 @@ func request(p local, method, path string) ([]byte, error) {
 
 var tunnelURL = regexp.MustCompile(`https://[a-z0-9]+(?:-[a-z0-9]+)+\.trycloudflare\.com`)
 
-func serve(ctx context.Context, p local, cfg installation, workspace string) error {
+func serve(ctx context.Context, p local, cfg installation, workspace, label string) error {
 	lock, err := os.OpenFile(filepath.Join(p.dir, "owner.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
@@ -125,6 +127,9 @@ func serve(ctx context.Context, p local, cfg installation, workspace string) err
 	}
 	if !found {
 		return errors.New("select a workspace on the configured local Core")
+	}
+	if name == "" {
+		name = label
 	}
 	if err = privateDir(cfg.Adapters); err != nil {
 		return err
@@ -295,13 +300,20 @@ func runCommand(p local, args []string) ([]byte, error) {
 		}
 		return json.Marshal(spaces)
 	}
-	if len(args) != 2 || (args[0] != "serve" && args[0] != "start") {
-		return nil, errors.New("expected start WORKSPACE")
+	if (len(args) != 2 && len(args) != 3) || (args[0] != "serve" && args[0] != "start") {
+		return nil, errors.New("expected start WORKSPACE [DISPLAY_NAME]")
+	}
+	var label string
+	if len(args) == 3 {
+		label = strings.TrimSpace(args[2])
+		if len(label) > 200 || !utf8.ValidString(label) || strings.IndexFunc(label, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+			return nil, errors.New("invalid workspace display name")
+		}
 	}
 	if args[0] == "serve" {
 		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer cancel()
-		return nil, serve(ctx, p, cfg, args[1])
+		return nil, serve(ctx, p, cfg, args[1], label)
 	}
 	if _, e := request(p, "GET", "/status"); e == nil {
 		return nil, errors.New("stop existing share first")
@@ -310,7 +322,7 @@ func runCommand(p local, args []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(exe, "serve", args[1])
+	cmd := exec.Command(exe, "serve", args[1], label)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err = cmd.Start(); err != nil {
 		return nil, err
