@@ -13,8 +13,8 @@ download() {
 }
 download https://releases.herdr.dev/app/0.1.20/herdr-app-macos-aarch64.tar.gz app 1b674decb1bd4b755f9edb946306ea1ea2e5cb8594ffecc1fe9f1b84073e7cfb
 download https://releases.herdr.dev/core/0.1.23/herdr-core-macos-aarch64.tar.gz hc 42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09
-app="$(find "$lab/app" -type f -name herdr-app -perm -100 | head -1)"
-core="$(find "$lab/hc" -type f -name herdr-core -perm -100 | head -1)"
+app="$lab/app/Herdr.app/Contents/MacOS/Herdr"
+core="$lab/hc/herdr-core"
 test -x "$app" && test -x "$core"
 ln -s "$core" "$lab/bin/herdr-core"
 ln -s "$core" "$lab/bin/hc"
