@@ -3,6 +3,7 @@
   "name": "Remote Control",
   "entry": "main.js",
   "capabilities": {
+    "storage": false,
     "network": { "hosts": ["127.0.0.1"] },
     "clipboard": { "read": true }
   }

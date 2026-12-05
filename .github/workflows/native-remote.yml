@@ -24,7 +24,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           bun: 'true'
-      - run: bun test native/controller.test.ts
+      - run: bun test native/controller.test.ts native/launcher.test.ts
       - run: python3 native/package.py ${{ matrix.target }} dist/native
         shell: bash
       - run: |
