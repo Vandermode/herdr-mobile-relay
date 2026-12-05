@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-BOOT_HASH'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src wss://*.trycloudflare.com">
+  <script>BOOT_SCRIPT</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f2">
+  <title>Powr · 手机工作台</title>
+  <link rel="icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header><div class="bar"><div class="brand"><img src="./icon-192.png" width="30" height="30" alt="">Powr</div>
+    <span id="connection" role="status">正在载入</span></div></header>
+  <main>
+    <section id="pair" aria-labelledby="pair-title">
+      <h1 id="pair-title">连接电脑</h1>
+      <div class="panel"><h2 id="pair-heading">扫描配对二维码</h2><p id="pair-help">在电脑的 Powr 面板中打开手机配对，再用 Android 相机扫描二维码。</p>
+        <button id="connect" class="primary" hidden>连接</button>
+      </div>
+      <p class="hint">在 Chrome 菜单中选择「添加到主屏幕」，下次即可从桌面打开。</p>
+    </section>
+    <section id="inventory" hidden aria-labelledby="inventory-title">
+      <h1 id="inventory-title" tabindex="-1">工作区会话</h1>
+      <div class="subhead"><span id="workspace"></span><span id="count"></span></div>
+      <ul id="sessions"></ul>
+      <p id="empty" class="panel"></p>
+    </section>
+    <section id="detail" hidden aria-labelledby="session-name">
+      <button id="back" class="back">‹ 返回会话</button>
+      <h1 id="session-name" tabindex="-1">会话</h1><p id="identity" class="meta"></p>
+      <div class="terminal"><h2>终端输出</h2><pre id="output" tabindex="0" aria-label="最新终端输出"></pre></div>
+      <section id="approval" class="panel" aria-labelledby="review-title" hidden><h2 id="review-title">待确认请求</h2><p id="summary"></p><div id="decisions" class="actions"></div></section>
+      <form id="composer" class="panel" autocomplete="off" hidden>
+        <label for="draft">给此会话发消息</label>
+        <textarea id="draft" name="draft" rows="3" maxlength="16384" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="输入消息…"></textarea>
+        <div class="actions"><button id="send" class="primary" type="submit">发送消息</button></div>
+      </form>
+      <button id="interrupt" class="danger" hidden>中断当前运行</button>
+    </section>
+    <p id="notice" role="status" aria-live="polite" aria-atomic="true"></p>
+    <noscript>请在浏览器中启用 JavaScript 以连接电脑。</noscript>
+  </main>
+</body>
+</html>
