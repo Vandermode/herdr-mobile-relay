@@ -103,6 +103,12 @@ func (state diskState) clone() diskState {
 
 type Option func(*Store)
 
+// WithDesktopManagement makes the local desktop the enrollment authority:
+// tickets are consumed on first use and even the last phone can be revoked.
+func WithDesktopManagement() Option {
+	return func(store *Store) { store.desktopManaged = true }
+}
+
 // WithBootstrapReenrollment lets every process start mint a fresh one-use
 // bootstrap invitation even when devices are already enrolled. The quick
 // tunnel serves the phone app from a hostname that changes on every launch,
@@ -114,6 +120,7 @@ func WithBootstrapReenrollment() Option {
 }
 
 type Store struct {
+	desktopManaged bool
 	mu             sync.Mutex
 	dir            string
 	path           string
@@ -293,7 +300,7 @@ func (s *Store) RevokeCredential(credentialID string) (Credential, error) {
 		return Credential{}, ErrNotFound
 	}
 	current := s.state.Credentials[index]
-	if !current.Revoked && current.Role == RoleController && s.activeControllerCountLocked() == 1 {
+	if !s.desktopManaged && !current.Revoked && current.Role == RoleController && s.activeControllerCountLocked() == 1 {
 		return Credential{}, ErrLastController
 	}
 	next := s.state.clone()

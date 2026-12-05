@@ -1,5 +1,8 @@
 # Herdr Mobile Relay
 
+This fork includes a [workspace-scoped Powr Pack mode](docs/powr-mobile.md) for
+the Herdr desktop app and an independently hosted Android web client.
+
 [![check](https://github.com/0cv/herdr-mobile-relay/actions/workflows/check.yml/badge.svg)](https://github.com/0cv/herdr-mobile-relay/actions/workflows/check.yml)
 
 Control agents from the [Herdr](https://herdr.dev) TUI, herdr-app or herdr-core

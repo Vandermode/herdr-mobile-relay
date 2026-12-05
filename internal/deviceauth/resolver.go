@@ -185,7 +185,11 @@ func (s *Store) redeemInvitationLocked(selector transport.E2EEAuthSelector) (tra
 		Secret: secret,
 	}
 	next := s.state.clone()
-	next.Invitation.PendingCredentialID = credentialID
+	if s.desktopManaged {
+		next.Invitation = nil
+	} else {
+		next.Invitation.PendingCredentialID = credentialID
+	}
 	next.Credentials = append(next.Credentials, credential)
 	if err := s.commitLocked(next); err != nil {
 		clear(secretBytesValue)

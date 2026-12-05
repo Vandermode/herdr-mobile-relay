@@ -1,0 +1,62 @@
+# Powr Pack mobile sessions
+
+The Linux `powr-mobile` executable serves one selected local Core workspace.
+On a machine you administer, build the [guarded Linux Core](../core/README.md)
+from the pinned v0.1.23 source. Start it with a private runtime directory
+and connect the desktop workspace to that Core. The relay requires its
+`doc_flock_v1` feature. Install the matching Powr Pack checkout on this host
+and the Powr desktop mod on the controlling computer. Provision the exact Core
+socket and an installed Cloudflare Quick Tunnel client.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+go build -o "$HOME/.local/bin/powr-mobile" ./cmd/powr-mobile
+powr-mobile configure "$HC_SOCKET" "$XDG_RUNTIME_DIR/powr-sessions" "$(command -v cloudflared)"
+powr-mobile spaces
+```
+
+`HC_SOCKET` must be the actual absolute Unix socket of the chosen Core. A named
+test Core can use its own home, socket, runtime and document. The helper never
+imports the desktop's SSH inventory. Each host needs its own provisioning.
+
+In **Powr Pack → 手机中继**, choose the machine and select a workspace to start sharing. Select **Pair Android**
+and scan the local QR. The Android browser opens the reviewed Pages client on
+`vandermode.github.io/herdr-mobile-relay/`. The account controlling that entire
+web origin and every other site served from the same browser origin are trusted.
+The page runs only in a top-level window. Only the encrypted WebSocket endpoint is served through
+the temporary tunnel. There is no public device-management or web deployment API.
+Pairing tickets expire after ten minutes and are consumed at first enrollment.
+New shares receive a new tunnel URL and require pairing again.
+
+Use **Start a shareable session here** in the desktop panel, or start
+`herdr-switchr shareable codex`, `herdr-switchr shareable claude`, or
+`herdr-switchr shareable agy` inside the selected workspace. Existing sessions
+created with these launchers appear on the phone. Ordinary terminal sessions
+continue to use the desktop. The phone shows output from the current share
+binding, starting when the adapter first appears in the phone inventory.
+No account history files are imported.
+
+The relay follows the live workspace document, including new shareable tabs.
+Structural edits advance its version. The adapter clears its mobile output,
+retires pending mobile approvals and assigns a new generation on rebinding.
+Reopen the row on the phone after an account change, process restart or layout
+edit. Existing requests and drafts cannot operate on the new generation.
+Codex and Claude support messaging, current-turn interrupt and recognized
+one-time permission requests. Antigravity supports messages with its typed
+streaming interface. Its interactive permission prompts and interruptions
+require the desktop. Treat a trusted phone as having the effective permissions
+of the agent it can instruct.
+
+Use **Revoke** to disconnect one phone, or **Stop sharing** to close the tunnel
+and all phone connections. Both wait for admitted provider submissions before
+confirming completion. If the relay crashes, a submission that has already
+passed authorization may finish. Stopping leaves agent processes running.
+The desktop CLI also supports `status`, `start WORKSPACE_ID`, `pair`, `revoke
+CREDENTIAL_ID`, and `stop`. Pairing output contains a private invitation. Avoid
+logging it. Activity records contain the action, opaque target identity and outcome.
+
+The static client is built separately from the upstream general-purpose web app.
+From the repository root run `bun run frontend/powr/build.ts` and `bun test
+./frontend/powr/checks.ts`. Publish only `dist/powr-pages/`. Review client updates
+before deployment. For rollback, stop the share and restore the matching reviewed
+client, relay executable and Powr Pack version before pairing again.

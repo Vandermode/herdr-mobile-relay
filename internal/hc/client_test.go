@@ -36,6 +36,15 @@ type fakeRequest struct {
 	Params  map[string]any  `json:"params"`
 }
 
+func TestGuardedWorkspaceRefusesUnpatchedCore(t *testing.T) {
+	path := fakeCore(t, 1, func(_ net.Conn, r fakeRequest) {
+		t.Errorf("unguarded Core received %s", r.Method)
+	})
+	if _, err := NewGuarded(path).SharedSpaces(t.Context()); err == nil {
+		t.Fatal("workspace shared without Core layout lock")
+	}
+}
+
 func fakeCore(t *testing.T, generation int, respond func(net.Conn, fakeRequest)) string {
 	t.Helper()
 	path := filepath.Join(socketDir(t), "c.sock")

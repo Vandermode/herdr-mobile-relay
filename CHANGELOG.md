@@ -5,6 +5,13 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Powr Pack can share one local Herdr workspace with a paired Android browser. A separate
+  desktop control socket handles invitations, device revocation and stopping the share.
+  Mobile sessions use the matching Powr Pack adapter and keep their inputs on the
+  selected agent instance.
+
 ## [0.28.0] - 2026-11-30
 
 ### Added

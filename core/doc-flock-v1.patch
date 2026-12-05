@@ -1,0 +1,231 @@
+diff --git a/crates/herdr-core/src/SKILL.md b/crates/herdr-core/src/SKILL.md
+index 8479520..bd3e5e7 100644
+--- a/crates/herdr-core/src/SKILL.md
++++ b/crates/herdr-core/src/SKILL.md
+@@ -188,6 +188,21 @@ A direct link with chunk support times out per piece. On a multi-hop route,
+ a core sending the whole file to a relay applies its machine timeout to that call.
+ `hc label <t> key=value` adds labels.
+
++## Local document leases on Linux
++
++If a plain local `hello` advertises `doc_flock_v1`, a client can keep a
++document at its observed version through a short local operation. In the
++socket's private directory, append `.doc-<name>.lock` to the socket filename.
++Open or create that regular file with mode 0600, no symlink following, and
++close-on-exec. Verify ownership, private permissions, and a single hard link.
++Take a shared `flock` before `doc.get`, compare the returned version, and
++hold it until the operation finishes. Close the file to release it. Leave
++the lock file in place. All `doc.set` writers for that document take an
++exclusive lock and can return `unavailable` after five seconds of contention.
++Each successful write advances the version, including restoring an earlier
++value. The lease requires local filesystem access to the Core's private socket
++directory. Other document names can be updated independently.
++
+ ## Other machines and files
+
+ Your harness's own file tools touch only the machine you run on. Use hc for
+diff --git a/crates/herdr-core/src/api.rs b/crates/herdr-core/src/api.rs
+index 9647c1b..2839a00 100644
+--- a/crates/herdr-core/src/api.rs
++++ b/crates/herdr-core/src/api.rs
+@@ -200,13 +200,17 @@ async fn hello(core: Ctx<'_>, p: HelloParams) -> Result<HelloResult, RpcError> {
+         ));
+     }
+     let (keeps_running_after_logout, logout_linger_user) = crate::platform::logout_linger();
++    let mut features: Vec<_> = FEATURES.iter().map(|f| f.to_string()).collect();
++    if core.document_lock_dir.is_some() && core.conn.is_none() && !p.framed && p.core.is_none() {
++        features.push("doc_flock_v1".into());
++    }
+     Ok(HelloResult {
+         generation: GENERATION,
+         version: version(),
+         core: core.info.clone(),
+         framed: p.framed,
+         methods: METHOD_NAMES.iter().map(|m| m.to_string()).collect(),
+-        features: FEATURES.iter().map(|f| f.to_string()).collect(),
++        features,
+         login_session: core.login_session,
+         keeps_running_after_logout,
+         logout_linger_user,
+diff --git a/crates/herdr-core/src/api/doc.rs b/crates/herdr-core/src/api/doc.rs
+index b9fcbf3..667c172 100644
+--- a/crates/herdr-core/src/api/doc.rs
++++ b/crates/herdr-core/src/api/doc.rs
+@@ -11,6 +11,11 @@ pub(super) async fn doc_set(core: Ctx<'_>, p: DocSetParams) -> Result<DocSetResu
+     if serde_json::to_vec(&p.value).map_err(|e| RpcError::invalid_params(e.to_string()))?.len() > 1024 * 1024 {
+         return Err(RpcError::invalid_params("document exceeds 1 MiB of JSON"));
+     }
++    // All writes, including writes routed here by another core, use the
++    // exclusive lock through persistence and the document event.
++    let _lease = crate::platform::doc_lock::writer(core.document_lock_dir.as_ref(), &core.paths.socket, &p.name)
++        .await
++        .map_err(|e| RpcError::new("unavailable", format!("cannot lock document: {e}"), "retry the write"))?;
+     let mut st = core.lock();
+     let name = p.name;
+     let current = st.docs.get(&name).map_or(0, |d| d.version);
+diff --git a/crates/herdr-core/src/platform/doc_lock.rs b/crates/herdr-core/src/platform/doc_lock.rs
+new file mode 100644
+index 0000000..5b221cb
+--- /dev/null
++++ b/crates/herdr-core/src/platform/doc_lock.rs
+@@ -0,0 +1,65 @@
++//! Local readers open the same persistent file and hold a shared flock while
++//! using a document. There is no lease RPC or lock token to send to a peer.
++
++use std::fs::File;
++use std::io;
++use std::path::Path;
++
++#[cfg(target_os = "linux")]
++pub(crate) fn directory(socket: &Path) -> Option<File> {
++    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
++    let dir =
++        File::options().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(socket.parent()?).ok()?;
++    let meta = dir.metadata().ok()?;
++    (meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 == 0).then_some(dir)
++}
++
++#[cfg(target_os = "linux")]
++pub(crate) async fn writer(directory: Option<&File>, socket: &Path, name: &str) -> io::Result<Option<File>> {
++    use std::ffi::CString;
++    use std::os::fd::{AsRawFd, FromRawFd};
++    use std::os::unix::ffi::OsStrExt;
++    use std::time::Duration;
++
++    let Some(dir) = directory else { return Ok(None) };
++    let mut filename = socket.file_name().ok_or(io::ErrorKind::InvalidInput)?.to_os_string();
++    filename.push(format!(".doc-{name}.lock"));
++    let filename = CString::new(filename.as_bytes())?;
++    // Pin the directory opened at startup. Never unlink or replace a lock
++    // file: old and new readers must continue to contend on the same inode.
++    let flags = libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK | libc::O_NOCTTY;
++    let fd = unsafe { libc::openat(dir.as_raw_fd(), filename.as_ptr(), flags, 0o600 as libc::mode_t) };
++    if fd < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    let file = unsafe { File::from_raw_fd(fd) };
++    if !super::private_launch_file(&file.metadata()?) {
++        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "document lock must be a private owned file"));
++    }
++    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
++    loop {
++        if unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
++            return Ok(Some(file));
++        }
++        let error = io::Error::last_os_error();
++        if !matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) {
++            return Err(error);
++        }
++        if tokio::time::Instant::now() >= deadline {
++            return Err(io::Error::new(io::ErrorKind::TimedOut, "document is leased"));
++        }
++        // The runtime is single-threaded. Readers can still call doc.get
++        // and dispatch their operation while the document writer waits.
++        tokio::time::sleep(Duration::from_millis(5)).await;
++    }
++}
++
++#[cfg(not(target_os = "linux"))]
++pub(crate) fn directory(_socket: &Path) -> Option<File> {
++    None
++}
++
++#[cfg(not(target_os = "linux"))]
++pub(crate) async fn writer(_dir: Option<&File>, _socket: &Path, _name: &str) -> io::Result<Option<File>> {
++    Ok(None)
++}
+diff --git a/crates/herdr-core/src/platform/mod.rs b/crates/herdr-core/src/platform/mod.rs
+index ada81ac..7c6f50c 100644
+--- a/crates/herdr-core/src/platform/mod.rs
++++ b/crates/herdr-core/src/platform/mod.rs
+@@ -4,6 +4,7 @@
+
+ mod session;
+ pub use session::{LoginSession, holder_current};
++pub(crate) mod doc_lock;
+
+ #[cfg(unix)]
+ mod unix;
+diff --git a/crates/herdr-core/src/runtime.rs b/crates/herdr-core/src/runtime.rs
+index 2fb6421..c45e5cb 100644
+--- a/crates/herdr-core/src/runtime.rs
++++ b/crates/herdr-core/src/runtime.rs
+@@ -29,6 +29,7 @@ pub struct Core {
+     /// Set by `server.restart`: on stop, hand over instead of ending programs.
+     pub restart: std::sync::atomic::AtomicBool,
+     pub paths: Paths,
++    pub(crate) document_lock_dir: Option<std::fs::File>,
+     pub state: Mutex<State>,
+     /// Woken on every lifecycle change; waiters re-check what they need.
+     pub changed: Notify,
+@@ -193,6 +194,7 @@ impl Core {
+             stop: Notify::new(),
+             restart: Default::default(),
+             registry_writer: RegistryWriter::new(paths.state.join("terminals.json"))?,
++            document_lock_dir: platform::doc_lock::directory(&paths.socket),
+             paths,
+             state: Mutex::new(State { reg, docs, machines, peers, ..Default::default() }),
+             changed: Notify::new(),
+diff --git a/crates/herdr-core/tests/docs.rs b/crates/herdr-core/tests/docs.rs
+index 78d1a88..417866e 100644
+--- a/crates/herdr-core/tests/docs.rs
++++ b/crates/herdr-core/tests/docs.rs
+@@ -5,6 +5,58 @@ mod common;
+ use common::*;
+ use serde_json::json;
+
++#[cfg(target_os = "linux")]
++#[test]
++fn a_local_document_lease_serializes_writes_and_keeps_the_core_responsive() {
++    use std::io::{BufRead, Write};
++    use std::os::fd::AsRawFd;
++    use std::os::unix::fs::MetadataExt;
++    use std::time::Duration;
++
++    let s = Session::new();
++    s.json(&["server", "status"]);
++    let mut c = s.connect();
++    let features = c.call(1, "hello", json!({}))["result"]["features"].clone();
++    assert!(features.as_array().unwrap().contains(&json!("doc_flock_v1")));
++    let peer = s.connect().call(1, "hello", json!({"framed":true,"core":{"name":"peer","id":"peer"}}));
++    assert!(!peer["result"]["features"].as_array().unwrap().contains(&json!("doc_flock_v1")));
++    let set = |version, value| json!({"name":"app","value":value,"version":version});
++    assert_eq!(c.call(2, "doc.set", set(0, "inside"))["result"]["version"], 1);
++    let guard = std::fs::File::open(s.socket().with_extension("sock.doc-app.lock")).unwrap();
++    assert_eq!(guard.metadata().unwrap().mode() & 0o777, 0o600);
++    assert_eq!(unsafe { libc::flock(guard.as_raw_fd(), libc::LOCK_SH) }, 0);
++
++    let mut writer = s.connect();
++    let req = json!({"jsonrpc":"2.0","id":3,"method":"doc.set","params":set(1, "outside")});
++    writeln!(writer.writer, "{req}").unwrap();
++    writer.reader.get_ref().set_read_timeout(Some(Duration::from_millis(100))).unwrap();
++    let mut line = String::new();
++    let error = writer.reader.read_line(&mut line).unwrap_err();
++    assert!(matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut));
++    assert_eq!(c.call(4, "doc.get", json!({"name":"app"}))["result"], json!({"value":"inside","version":1}));
++    assert_eq!(c.call(5, "doc.set", json!({"name":"other","version":0,"value":1}))["result"]["version"], 1);
++    drop(guard);
++    writer.reader.get_ref().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
++    writer.reader.read_line(&mut line).unwrap();
++    assert_eq!(serde_json::from_str::<serde_json::Value>(&line).unwrap()["result"]["version"], 2);
++    assert_eq!(c.call(6, "doc.set", set(2, "inside"))["result"]["version"], 3);
++    assert_eq!(c.call(7, "doc.get", json!({"name":"app"}))["result"], json!({"value":"inside","version":3}));
++}
++
++#[test]
++#[cfg(target_os = "linux")]
++fn document_writes_fail_closed_if_the_lock_file_is_replaced_with_a_symlink() {
++    let s = Session::new();
++    s.json(&["server", "status"]);
++    let target = s.root.join("unrelated");
++    std::os::unix::fs::symlink(&target, s.socket().with_extension("sock.doc-app.lock")).unwrap();
++    let mut c = s.connect();
++    let res = c.call(1, "doc.set", json!({"name":"app","value":"value","version":0}));
++    assert_eq!(res["error"]["data"]["kind"], "unavailable");
++    assert!(!target.exists());
++    assert_eq!(c.call(2, "doc.get", json!({"name":"app"}))["result"]["version"], 0);
++}
++
+ #[test]
+ fn a_subscription_can_ask_for_documents_by_name() {
+     let s = Session::new();

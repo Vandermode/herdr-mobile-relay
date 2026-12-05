@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,13 +16,22 @@ import (
 )
 
 type Client struct {
-	socketPath string
-	mu         sync.Mutex
-	revisions  map[string]int
+	socketPath      string
+	mu              sync.Mutex
+	revisions       map[string]int
+	requireDocGuard bool
 }
 
 func New(socketPath string) *Client {
 	return &Client{socketPath: socketPath, revisions: make(map[string]int)}
+}
+
+// NewGuarded requires the Core's layout lock on every connection made by the
+// restricted mobile endpoint, including after a Core restart or downgrade.
+func NewGuarded(socketPath string) *Client {
+	c := New(socketPath)
+	c.requireDocGuard = true
+	return c
 }
 
 func (c *Client) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
@@ -42,7 +52,7 @@ func (c *Client) call(ctx context.Context, method string, params map[string]any)
 		return nil, errors.Join(herdr.ErrNotStarted, err)
 	}
 	reader := bufio.NewReader(conn)
-	if err := hello(ctx, conn, reader, false); err != nil {
+	if err := negotiate(ctx, conn, reader, false, c.requireDocGuard); err != nil {
 		return nil, errors.Join(herdr.ErrNotStarted, err)
 	}
 	raw, started, err := request(ctx, conn, reader, "request", method, params, true)
@@ -60,6 +70,10 @@ func (c *Client) call(ctx context.Context, method string, params map[string]any)
 }
 
 func hello(ctx context.Context, conn net.Conn, reader *bufio.Reader, framed bool) error {
+	return negotiate(ctx, conn, reader, framed, false)
+}
+
+func negotiate(ctx context.Context, conn net.Conn, reader *bufio.Reader, framed, requireDocGuard bool) error {
 	params := map[string]any{"generation": 1}
 	if framed {
 		params["framed"] = true
@@ -69,14 +83,18 @@ func hello(ctx context.Context, conn net.Conn, reader *bufio.Reader, framed bool
 		return err
 	}
 	var result struct {
-		Generation int  `json:"generation"`
-		Framed     bool `json:"framed"`
+		Generation int      `json:"generation"`
+		Framed     bool     `json:"framed"`
+		Features   []string `json:"features"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return err
 	}
 	if result.Generation != 1 || (framed && !result.Framed) {
 		return &herdr.CLIError{Code: "protocol_mismatch"}
+	}
+	if requireDocGuard && !slices.Contains(result.Features, "doc_flock_v1") {
+		return errors.New("mobile sharing requires Core with doc_flock_v1")
 	}
 	return nil
 }

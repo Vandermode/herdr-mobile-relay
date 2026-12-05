@@ -85,6 +85,8 @@ type Hub struct {
 	pending         map[FrameConn]*ClientConn
 	blocked         map[string]uint64
 	authResolver    E2EEAuthResolver
+	handshakeLimit  int64
+	messageLimit    int64
 	nextID          int
 	handler         MessageHandler
 	onConnect       ConnectHandler
@@ -111,6 +113,8 @@ func NewHub(cfg *config.Config, logger *slog.Logger) *Hub {
 	hub := &Hub{
 		cfg:            cfg,
 		logger:         logger,
+		handshakeLimit: wsMaxReadBytes,
+		messageLimit:   wsMaxReadBytes,
 		clients:        make(map[string]*ClientConn),
 		pending:        make(map[FrameConn]*ClientConn),
 		blocked:        make(map[string]uint64),
@@ -123,6 +127,12 @@ func NewHub(cfg *config.Config, logger *slog.Logger) *Hub {
 		close(hub.ingressDone)
 	}()
 	return hub
+}
+
+// SetWebSocketReadLimits configures a restricted endpoint before it starts
+// accepting connections. Other relay modes retain their existing defaults.
+func (h *Hub) SetWebSocketReadLimits(handshake, message int64) {
+	h.handshakeLimit, h.messageLimit = handshake, message
 }
 
 func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +167,7 @@ func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		h.logger.Warn("websocket accept failed", "error", err)
 		return
 	}
-	conn.SetReadLimit(wsMaxReadBytes)
+	conn.SetReadLimit(h.handshakeLimit)
 	h.Serve(r.Context(), newWebSocketConn(conn, h.cfg.Token != ""))
 }
 
@@ -204,6 +214,9 @@ func (h *Hub) Serve(parent context.Context, conn FrameConn) {
 	}
 
 	ctx, cancel := context.WithCancel(parent)
+	if ws, ok := conn.(*webSocketConn); ok {
+		ws.conn.SetReadLimit(h.messageLimit)
+	}
 	h.register.Lock()
 	h.mu.Lock()
 	blockedVersion := h.blocked[identity.CredentialID]
