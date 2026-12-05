@@ -35,3 +35,6 @@ jobs:
         with:
           name: herdr-remote-control-${{ matrix.target }}
           path: dist/native/*.zip
+      - if: matrix.target == 'macos-arm64'
+        run: bash native/check-macos.sh dist/native/herdr-remote-control-macos-arm64.zip
+        shell: bash
