@@ -14,7 +14,7 @@ const client = new Uint8Array(await result.outputs[0].arrayBuffer());
 const clientName = 'client-' + sha(client).digest('hex').slice(0, 16) + '.js';
 assets.set(clientName, client);
 // Scrub the invitation before fetching any script or parsing the rest of the document.
-const bootstrap = `(() => { const hash = location.hash; if (hash || location.search) history.replaceState(null, '', location.pathname); const ready = new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once:true})); Promise.all([import('./${clientName}'), ready]).then(([app]) => app.start(hash)); })();`;
+const bootstrap = `(() => { if (window.self !== window.top) return; const hash = location.hash; if (hash || location.search) history.replaceState(null, '', location.pathname); const ready = new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once:true})); Promise.all([import('./${clientName}'), ready]).then(([app]) => { app.start(hash); document.documentElement.inert = false; document.documentElement.hidden = false; }); })();`;
 const html = (await readFile(join(root, 'index.html'), 'utf8'))
   .replace('BOOT_HASH', sha(bootstrap).digest('base64')).replace('BOOT_SCRIPT', bootstrap);
 assets.set('index.html', html);

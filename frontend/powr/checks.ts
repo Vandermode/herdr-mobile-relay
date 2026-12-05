@@ -134,6 +134,14 @@ test('a late read error never clears a newer selection', () => {
 });
 
 const out = new URL('../../dist/powr-pages/', import.meta.url);
+test('an embedded document stays inert and cannot read the pairing fragment or start a connection', async () => {
+  const html = await readFile(new URL('index.html', out), 'utf8');
+  assert.match(html, /<html [^>]*hidden inert>/);
+  const script = html.match(/<script>(.*?)<\/script>/s)![1];
+  // An embedded context only has access to its frame identity in this fixture.
+  runInNewContext(script, { window: { self: {}, top: {} } });
+});
+
 test('Pages bundle scrubs fragments before imports and serves only local static assets', async () => {
   const files = (await readdir(out)).sort();
   const html = await readFile(new URL('index.html', out), 'utf8');
