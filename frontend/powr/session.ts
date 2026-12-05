@@ -4,7 +4,14 @@ export interface Screen extends Target {
   text: string;
   canSend: boolean;
   canInterrupt: boolean;
+  desktopRequired?: boolean;
   approval?: { id: string; summary: string };
+}
+
+export function isPrompt(value: string) {
+  const text = value.trim();
+  return !!text && !/^[!/]/u.test(text) && new TextEncoder().encode(value).length <= 8192 &&
+    !/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value.replaceAll('\n', ''));
 }
 type Command = 'powr_send' | 'powr_interrupt' | 'powr_approve';
 type Message = Record<string, any>;
@@ -164,7 +171,7 @@ export class SessionView {
     let args: Message = {};
     switch (command) {
       case 'powr_send':
-        if (!screen.canSend || typeof fields.text !== 'string' || !fields.text.trim()) return false;
+        if (!screen.canSend || typeof fields.text !== 'string' || !isPrompt(fields.text)) return false;
         args = { text: fields.text };
         break;
       case 'powr_interrupt':

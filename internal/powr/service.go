@@ -152,8 +152,9 @@ func fail(req request, reason string) frame {
 }
 
 func safeText(text string) bool {
-	return len(text) > 0 && len(text) <= 16384 && strings.TrimSpace(text) != "" &&
-		strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) < 0
+	trimmed := strings.TrimSpace(text)
+	return trimmed != "" && len(text) <= 8192 && !strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "!") &&
+		strings.IndexFunc(text, func(r rune) bool { return r != '\n' && unicode.In(r, unicode.Cc, unicode.Cf, unicode.Cs) }) < 0
 }
 
 // HandleLocked is called only after verifying the device credential inside Mu.
@@ -221,7 +222,8 @@ func (s *Service) HandleLocked(ctx context.Context, connection, device string, r
 		}
 		s.views[connection] = v
 		return frame{"type": "powr_screen", "terminal": req.Terminal, "generation": req.Generation,
-			"text": r.Text, "approval": r.Approval, "canSend": r.Capabilities["send"], "canInterrupt": r.Capabilities["interrupt"]}
+			"text": r.Text, "approval": r.Approval, "canSend": r.Capabilities["send"], "canInterrupt": r.Capabilities["interrupt"],
+			"desktopRequired": r.Approval == nil && (r.Status == "blocked" || r.Status == "approval")}
 	}
 	v := s.views[connection]
 	if v.target != req.Target {

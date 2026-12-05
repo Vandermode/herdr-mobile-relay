@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { test } from 'bun:test';
 import { authenticate, parseInvitation, readCredential } from './pairing';
-import { SessionView } from './session';
+import { isPrompt, SessionView } from './session';
 
 const fixture = { v: 1, id: 'fixture-invitation', secret: Buffer.alloc(32, 1).toString('base64url'),
   url: 'wss://fixture-test.trycloudflare.com/ws' };
@@ -13,6 +13,11 @@ const row = { terminal: 't1', generation: 'first-instance', app: 'codex', name: 
 const other = { ...row, terminal: 't2' };
 const screen = { type: 'powr_screen', ...row, text: 'fixture screen', canSend: true, canInterrupt: false };
 const list = { type: 'powr_list', sessions: [row, other], workspace: 's1' };
+
+test('validates plain messages with the native adapter limit', () => {
+  for (const text of ['\t', ' /quit', '!cd', 'a\u200bb', 'a'.repeat(8193)]) assert.equal(isPrompt(text), false);
+  for (const text of ['第一行\n第二行', 'a'.repeat(8192)]) assert.equal(isPrompt(text), true);
+});
 
 test('accepts only strict QR payloads and the allowed WSS path', () => {
   const invited = parseInvitation(fragment(fixture));

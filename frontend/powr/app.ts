@@ -1,6 +1,6 @@
 import { authenticate, parseInvitation, readCredential, type Pairing } from './pairing';
 import { dial } from './connection';
-import { SessionView, type Session } from './session';
+import { isPrompt, SessionView, type Session } from './session';
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id)! as T;
@@ -13,7 +13,7 @@ function text(id: string, value: string) {
 
 const appNames = new Map([['codex', 'Codex'], ['claude', 'Claude Code'], ['agy', 'Antigravity']]);
 const statuses = new Map([['idle', '空闲'], ['working', '运行中'], ['running', '运行中'],
-  ['blocked', '等待输入'], ['unknown', '状态未知']]);
+  ['blocked', '等待桌面处理'], ['approval', '等待审批'], ['starting', '正在启动'], ['unknown', '状态未知']]);
 function about(row: Session) {
   return [appNames.get(row.app) ?? row.app, row.account, row.terminal].filter(Boolean).join(' · ');
 }
@@ -122,7 +122,7 @@ export function start(hash: string) {
     button('back').disabled = model.busy;
     button('interrupt').hidden = !model.screen?.canInterrupt;
     button('interrupt').disabled = model.busy;
-    text('notice', model.notice);
+    text('notice', [model.screen?.desktopRequired ? '请在桌面处理此请求。' : '', model.notice].filter(Boolean).join(' '));
   }
 
   function stop() {
@@ -201,8 +201,8 @@ export function start(hash: string) {
   draft.oninput = () => { draft.setCustomValidity(''); button('send').disabled = model.busy || !draft.value.trim(); };
   element<HTMLFormElement>('composer').onsubmit = event => {
     event.preventDefault();
-    if (new TextEncoder().encode(draft.value).length > 16384 || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(draft.value)) {
-      draft.setCustomValidity('消息须在 16 KB 内，且仅包含文本。');
+    if (!isPrompt(draft.value)) {
+      draft.setCustomValidity('请输入 8 KB 以内的纯文本。可使用换行，开头不能是 / 或 !。');
       draft.reportValidity();
       return;
     }
