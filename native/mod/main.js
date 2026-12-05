@@ -17,6 +17,7 @@ export default class RemoteControl extends View {
     this.conn = null; this.state = null; this.pending = false; this.closed = false; this.note = "";
     this.draft = InputState.new({placeholder:"Message the selected agent"});
     cx.timer.every(900, ctx => { if (this.conn && !this.pending) this.act({op:"state"},ctx); });
+    this.act({op:"state"},cx);
   }
   close() {
     this.closed = true;

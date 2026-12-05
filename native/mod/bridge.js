@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { connect } from "net";
-import { run as runProcess } from "process";
-import { appHome, window } from "herdr";
+import { appHome, exec, window } from "herdr";
 
 const validHex = x => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
@@ -18,7 +17,7 @@ export function proof(key, role, client, server) {
 export async function openBridge() {
   const windows = window()?.platform === "windows";
   const file = appHome() + (windows ? "/mods/remote-control/bin/herdr-remote-control.exe" : "/mods/remote-control/bin/herdr-remote-control");
-  const result = await runProcess(file, ["--launch"]);
+  const result = await exec(file, ["--launch"], {on:null, timeout:10000});
   if (result.code !== 0 || result.stdout.length > 250) throw Error("Companion failed to start.");
   const {port, key} = JSON.parse(result.stdout);
   if (!validHex(key) || !Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid companion.");

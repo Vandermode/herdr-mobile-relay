@@ -1,0 +1,9 @@
+{
+  "id": "remote-control",
+  "name": "Remote Control",
+  "entry": "main.js",
+  "capabilities": {
+    "network": { "hosts": ["127.0.0.1"] },
+    "clipboard": { "read": true }
+  }
+}

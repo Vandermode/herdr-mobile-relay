@@ -25,7 +25,10 @@ class Bridge:
         if valid:
             assert self.read() == {"ready": True}
         else:
-            assert not self.stream.readline(1024)
+            try:
+                assert not self.stream.readline(1024)
+            except ConnectionResetError:
+                pass  # Windows can signal the rejected proof with a TCP reset.
 
     def read(self):
         return json.loads(self.stream.readline(800001))

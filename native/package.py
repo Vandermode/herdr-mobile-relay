@@ -20,7 +20,7 @@ def package(platform, output):
     with tempfile.TemporaryDirectory() as temp:
         mod = Path(temp) / "remote-control"
         mod.mkdir()
-        for name in ("main.js", "mod.json", "bridge.js"):
+        for name in ("main.js", "mod.json", "gpui-shell.json", "bridge.js"):
             shutil.copyfile(ROOT / "native/mod" / name, mod / name)
         binary = mod / "bin" / ("herdr-remote-control.exe" if platform.startswith("windows") else "herdr-remote-control")
         binary.parent.mkdir()
